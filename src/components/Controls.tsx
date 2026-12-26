@@ -24,12 +24,17 @@ export function Modal({title,children,close,busy=false}:{title:string,children:R
 }
 export function formatModelLabel(raw?:string){
  if(!raw||raw==='deterministic'||raw==='deterministic-fallback')return 'Live deterministic engine'
+ if(/overpass/i.test(raw))return 'Overpass OSM'
+ if(/open-meteo/i.test(raw))return 'Open-Meteo'
+ if(/photon/i.test(raw))return 'Photon OSM'
+ if(/nominatim/i.test(raw))return 'Nominatim OSM'
+ if(/osrm/i.test(raw))return raw
  const cleaned=raw.replace(/^(?:gemini|groq|openrouter)#\d+:/i,'')
  return cleaned.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase())
 }
 const msLabel=(ms?:number)=>ms===undefined?'':ms>=1000?(ms/1000).toFixed(1)+'s':Math.max(1,Math.round(ms))+'ms'
 export function Trace({steps}:{steps:AgentTraceStep[]}){
- return <ol className="trace">{steps.map((s,i)=><li key={i} className={'traceItem '+s.status}>
+ return <ol className="trace">{steps.map((s,i)=><li key={i} className={'traceItem trace-'+s.status}>
    <div className="traceTop"><b>{s.label}</b>{s.durationMs!==undefined&&<span className="traceMs">{msLabel(s.durationMs)}</span>}</div>
    <p>{s.detail}</p>
    <span className="tracePill">{formatModelLabel(s.source)}</span>
