@@ -65,8 +65,16 @@ export default function Explore({wd,ask,active,notify}:{wd:ReturnType<typeof use
       .then(async res=>{
         if(!res.ok)throw new Error('Server places HTTP '+res.status)
         const data=await res.json() as {places?:RawPlace[]}
-        if(!data.places?.length)throw new Error('Empty places')
-        return data.places
+        const serverPlaces=data.places||[]
+        // If server IP was rate-limited by Overpass and only returned a sparse fallback, also fetch directly from user's browser
+        if(serverPlaces.length<12){
+          try{
+            const direct=await findRealPlaces(area.lat,area.lng,area.name,[],2200)
+            if(direct.places.length>serverPlaces.length)return direct.places
+          }catch{}
+        }
+        if(!serverPlaces.length)throw new Error('Empty places')
+        return serverPlaces
       })
       .catch(async()=>{
         const direct=await findRealPlaces(area.lat,area.lng,area.name,[],2200)

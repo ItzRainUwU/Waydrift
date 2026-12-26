@@ -73,6 +73,7 @@ body:has(.explorer:not([hidden])) header{height:76px;padding:0 max(4vw,(100vw - 
 /* Right Discovery Column */
 .discover{display:flex;flex-direction:column;gap:14px}
 .atlas{position:relative;isolation:isolate;min-height:360px;border-radius:22px;overflow:hidden;background:#eee8dc;border:1px solid #e6ddd0;box-shadow:0 12px 32px -24px #4f2f1c2e}
+.atlas:has(.exploreMap.expanded){isolation:auto;overflow:visible;z-index:50}
 .exploreMap,.mapFailure{position:absolute;inset:0}
 .exploreMap.expanded{position:fixed;inset:20px;z-index:45;border-radius:22px;overflow:hidden;box-shadow:0 28px 70px #1f172266;border:1px solid #e6ddd0;background:#f5efe4}
 .mapBackdrop{position:fixed;inset:0;z-index:44;background:#231b2966;backdrop-filter:blur(5px)}

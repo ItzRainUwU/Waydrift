@@ -4,6 +4,9 @@ import { haversineMeters } from '@/lib/geo/routingMath';
 const OVERPASS_MIRRORS = [
   'https://overpass-api.de/api/interpreter',
   'https://lz4.overpass-api.de/api/interpreter',
+  'https://z.overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
 ];
 
@@ -282,23 +285,33 @@ async function fallbackPhotonPois(
   maxRadiusMeters: number
 ): Promise<RawPlace[]> {
   const vibeQueries: Array<{ q: string; cat: StopCategory; sub: string; io: IndoorOutdoor }> = [
+    { q: 'coffee', cat: 'coffee', sub: 'Café', io: 'indoor' },
     { q: 'cafe', cat: 'coffee', sub: 'Café', io: 'indoor' },
     { q: 'museum', cat: 'museum', sub: 'Museum', io: 'indoor' },
-    { q: 'bookshop', cat: 'bookshop', sub: 'Bookshop', io: 'indoor' },
+    { q: 'gallery', cat: 'museum', sub: 'Art gallery', io: 'indoor' },
+    { q: 'books', cat: 'bookshop', sub: 'Bookshop', io: 'indoor' },
     { q: 'park', cat: 'park', sub: 'Park', io: 'outdoor' },
+    { q: 'garden', cat: 'park', sub: 'Garden', io: 'outdoor' },
     { q: 'restaurant', cat: 'food', sub: 'Local eatery', io: 'indoor' },
-    { q: 'vintage', cat: 'thrift', sub: 'Vintage & thrift', io: 'indoor' },
+    { q: 'bakery', cat: 'food', sub: 'Bakery', io: 'indoor' },
+    { q: 'market', cat: 'thrift', sub: 'Local market', io: 'mixed' },
     { q: 'viewpoint', cat: 'viewpoint', sub: 'Viewpoint', io: 'outdoor' },
   ];
+
+  const latDelta = (maxRadiusMeters * 1.4) / 111_320;
+  const lngDelta = (maxRadiusMeters * 1.4) / (111_320 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
+  const bbox = `${(lng - lngDelta).toFixed(4)},${(lat - latDelta).toFixed(4)},${(lng + lngDelta).toFixed(4)},${(lat + latDelta).toFixed(4)}`;
 
   const results = await Promise.all(
     vibeQueries.map(async (vq) => {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5000);
+      const timer = setTimeout(() => controller.abort(), 5500);
       try {
-        const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(vq.q)}&lat=${lat.toFixed(5)}&lon=${lng.toFixed(5)}&limit=8&lang=en`;
+        const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(vq.q)}&lat=${lat.toFixed(5)}&lon=${lng.toFixed(5)}&bbox=${bbox}&limit=10&lang=en`;
+        const headers: Record<string, string> = { Accept: 'application/json' };
+        if (typeof window === 'undefined') headers['User-Agent'] = 'Waydrift/1.0';
         const res = await fetch(url, {
-          headers: { 'User-Agent': 'Waydrift/1.0' },
+          headers,
           signal: controller.signal,
         });
         if (!res.ok) return [];
