@@ -8,10 +8,10 @@
 Give it a neighborhood, a few free hours, a rough budget, and a mood — anywhere in the world — and it builds a real, non-backtracking day plan backed by live places, hourly rain &amp; sunset data, and actual street routing.
 
 <p>
-  <img src="https://img.shields.io/badge/Next.js-15-E47451?style=for-the-badge&labelColor=352F3C" alt="Next.js 15" />
-  <img src="https://img.shields.io/badge/TypeScript-5.8-F6B273?style=for-the-badge&labelColor=352F3C" alt="TypeScript" />
+  <a href="https://waydrift.vercel.app/"><img src="https://img.shields.io/badge/Live_Demo-waydrift.vercel.app-E47451?style=for-the-badge&labelColor=352F3C" alt="Live Demo" /></a>
+  <img src="https://img.shields.io/badge/Next.js-15-F6B273?style=for-the-badge&labelColor=352F3C" alt="Next.js 15" />
+  <img src="https://img.shields.io/badge/TypeScript-5.8-B07265?style=for-the-badge&labelColor=352F3C" alt="TypeScript" />
   <img src="https://img.shields.io/badge/Live_Data-100%25_Free_Global_APIs-3B6771?style=for-the-badge&labelColor=352F3C" alt="100% Free Global APIs" />
-  <img src="https://img.shields.io/badge/Map-MapLibre_3D_%2B_OSRM-B07265?style=for-the-badge&labelColor=352F3C" alt="MapLibre 3D and OSRM" />
   <img src="https://img.shields.io/badge/Companion-Rigged_3D_Three.js-5EA8A7?style=for-the-badge&labelColor=352F3C" alt="Rigged 3D Three.js Companion" />
 </p>
 

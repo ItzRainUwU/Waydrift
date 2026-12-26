@@ -216,14 +216,18 @@ async function querySingleMirror(
 ): Promise<{ elements: OverpassElement[]; mirror: string }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 14000);
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+    Accept: 'application/json',
+  };
+  // Only set User-Agent on Node server (browsers block forbidden header & can fail CORS preflight)
+  if (typeof window === 'undefined') {
+    headers['User-Agent'] = `Waydrift/1.0 (${process.env.OSM_CONTACT_EMAIL || 'waydrift-hackathon@example.com'})`;
+  }
   try {
     const res = await fetch(mirror, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
-        Accept: 'application/json',
-        'User-Agent': `Waydrift/1.0 (${process.env.OSM_CONTACT_EMAIL || 'waydrift-hackathon@example.com'})`,
-      },
+      headers,
       body: `data=${encodeURIComponent(ql)}`,
       signal: controller.signal,
     });

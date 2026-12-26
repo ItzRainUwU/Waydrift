@@ -55,7 +55,26 @@ export default function Explore({wd,ask,active,notify}:{wd:ReturnType<typeof use
  useEffect(()=>{
     let stale=false
     setBusy(true);setPool([]);setFocus(undefined)
-    findRealPlaces(area.lat,area.lng,area.name,[],2200).then(r=>{if(!stale)setPool(r.places)}).catch(()=>{}).finally(()=>{if(!stale)setBusy(false)})
+    const params=new URLSearchParams({
+      lat:String(area.lat),
+      lng:String(area.lng),
+      area:area.name,
+      radius:'2200',
+    })
+    fetch('/api/places?'+params.toString())
+      .then(async res=>{
+        if(!res.ok)throw new Error('Server places HTTP '+res.status)
+        const data=await res.json() as {places?:RawPlace[]}
+        if(!data.places?.length)throw new Error('Empty places')
+        return data.places
+      })
+      .catch(async()=>{
+        const direct=await findRealPlaces(area.lat,area.lng,area.name,[],2200)
+        return direct.places
+      })
+      .then(places=>{if(!stale)setPool(places)})
+      .catch(()=>{})
+      .finally(()=>{if(!stale)setBusy(false)})
     return ()=>{stale=true}
  },[area,retry])
  const nearby=useMemo(()=>{
