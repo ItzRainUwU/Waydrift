@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <clipPath id="lockup-pin-clip">
+      <path d="M256 36C174 36 109 101 109 182C109 259.5 184 342.5 233 386.5C246 398.5 266 398.5 279 386.5C328 342.5 403 259.5 403 182C403 101 338 36 256 36Z"/>
+    </clipPath>
+
+    <linearGradient id="l-sky" x1="136" y1="60" x2="382" y2="190" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F6B273"/>
+      <stop offset="52%" stop-color="#EF9361"/>
+      <stop offset="100%" stop-color="#E47451"/>
+    </linearGradient>
+
+    <linearGradient id="l-mid" x1="112" y1="188" x2="398" y2="218" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D48B6A"/>
+      <stop offset="48%" stop-color="#B07265"/>
+      <stop offset="100%" stop-color="#8B5756"/>
+    </linearGradient>
+
+    <linearGradient id="l-ground" x1="145" y1="230" x2="365" y2="395" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#625B6B"/>
+      <stop offset="55%" stop-color="#544E5D"/>
+      <stop offset="100%" stop-color="#484251"/>
+    </linearGradient>
+
+    <linearGradient id="l-sun" x1="256" y1="95" x2="256" y2="181" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF5DF"/>
+      <stop offset="100%" stop-color="#FBEBCE"/>
+    </linearGradient>
+
+    <linearGradient id="l-road" x1="246" y1="176" x2="226" y2="398" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FBF2DE"/>
+      <stop offset="100%" stop-color="#F9F2E4"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Soft warm paper canvas (1:1) -->
+  <rect width="512" height="512" fill="#FCF9F2"/>
+
+  <!-- Teardrop pin emblem -->
+  <g clip-path="url(#lockup-pin-clip)">
+    <rect x="96" y="26" width="320" height="168" fill="url(#l-sky)"/>
+    <path d="M96 178C165 175.5 325 173 416 178V243H96V178Z" fill="url(#l-mid)"/>
+    <path d="M96 240C173 224 312 225.5 416 238.5V410H96V240Z" fill="url(#l-ground)"/>
+    <circle cx="256" cy="139" r="42.5" fill="url(#l-sun)"/>
+    <path d="M241 178
+             C200 184.5, 176 199, 179 215.5
+             C182.5 230, 220 235, 254.5 243
+             C290.5 251.5, 300 269.5, 280.5 287.5
+             C254.5 312, 189 339.5, 146.5 366
+             L256 408
+             L272.5 387
+             C308 339.5, 347.5 302, 342.5 266
+             C337.5 233.5, 287 225.5, 249.5 217
+             C221.5 211.5, 217 201, 236.5 191
+             C249.5 184.5, 266 180.5, 277 178
+             Z"
+          fill="url(#l-road)"/>
+  </g>
+
+  <!-- Clean geometric wordmark -->
+  <text x="256" y="466" text-anchor="middle" fill="#252C32" font-family="'Plus Jakarta Sans', 'Outfit', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="88" font-weight="600" letter-spacing="-0.025em">Waydrift</text>
+</svg>

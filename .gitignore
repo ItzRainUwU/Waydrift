@@ -1,0 +1,40 @@
+# Dependencies (root and nested)
+node_modules/
+.pnp
+.pnp.*
+
+# Next.js & build outputs
+.next/
+out/
+build/
+dist/
+
+# Environment & secrets (keep .env.example only)
+.env
+.env.*
+!.env.example
+
+# TypeScript & logs
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.pem
+.vscode/
+.idea/
+
+# Internal planning / scratch artifacts (not needed in public repo)
+KNOWLEDGE.md
+PROGRESS.md
+UI_HANDOFF.md
+design/
+assets/preview.html
+public/assets/preview.html
+assets/companion-3d-preview.html
+public/assets/companion-3d-preview.html
+public/assets/companion/

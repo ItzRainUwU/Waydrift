@@ -1,0 +1,16 @@
+{
+  "name": "waydrift-spirit",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "voice": "node eleven.mjs",
+    "embed-voice": "node embed-voice.mjs"
+  },
+  "dependencies": {
+    "three": "0.174.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.2"
+  }
+}
