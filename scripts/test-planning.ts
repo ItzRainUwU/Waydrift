@@ -1,4 +1,7 @@
 // Isolated integration tests. External HTTP responses are controlled here only.
+import {shareHash,readShare,splitBudget} from '../src/lib/trip'
+import {destinationLight} from '../src/lib/storage/planner'
+import {nearbyArea} from '../src/lib/apis/geocode'
 import {verifiedPhoto,fileName} from '../src/lib/apis/photos'
 import {strict as assert} from 'node:assert'
 import {runWaydriftAgent} from '../src/lib/agent/planner'
@@ -16,6 +19,11 @@ async function test(){
  globalThis.fetch=async (input)=>{
    const url=new URL(String(input))
    const respond=(data:unknown)=>Response.json(data)
+   if(url.pathname==='/reverse'){
+     assert.equal(url.searchParams.get('lat'),'14.55')
+     assert.equal(url.searchParams.get('lon'),'121.02')
+     return respond({address:{city:'Makati',country:'Philippines',country_code:'ph'}})
+   }
    if(url.hostname.startsWith('photon.'))return respond({features:[{properties:{name:'Makati',countrycode:'PH',country:'Philippines'},geometry:{coordinates:[121.02,14.55]}}]})
    if(url.hostname.startsWith('overpass'))return respond({elements:Array.from({length:24},(_,i)=>({type:'node',id:100+i,lat:14.55+.0006*i,lon:121.02+.0004*i,tags:{...categories[i%6],name:'Test venue '+i,opening_hours:'24/7'}}))})
    if(url.hostname.includes('open-meteo')){
@@ -32,14 +40,26 @@ async function test(){
    }
    throw new Error('Unexpected request '+url.hostname)
  }
+ const nearby=await nearbyArea(14.55217,121.02234)
+ assert.equal(nearby.currencyCode,'PHP')
+ assert.equal(nearby.name,'Makati')
+ assert.equal(splitBudget('100',3,'PHP'),'33.33')
+ assert.equal(splitBudget('100',3,'JPY'),'33')
+ assert.equal(splitBudget('',4,'USD'),'')
+ const moment=new Date('2026-12-26T22:00:00Z')
+ assert.equal(destinationLight(moment,'Asia/Manila'),'morning')
+ assert.equal(destinationLight(moment,'America/New_York'),'evening')
+ assert.equal(destinationLight(moment,'UTC'),'night')
+ assert.equal(destinationLight(moment,'America/Los_Angeles'),'afternoon')
  const prompt='6 hours in Makati, ₱600, coffee + thrift + sunset'
  const parsed=await parseUserIntent({prompt})
  assert.equal(parsed.intent.areaQuery,'Makati')
  assert.equal(parsed.intent.budget,600)
  const events:PlanStreamEvent[]=[]
- const p=await runWaydriftAgent({prompt,date,startTime:'12:00'},ev=>events.push(ev))
+ const p=await runWaydriftAgent({prompt,date,startTime:'12:00',partySize:3,budget:1800},ev=>events.push(ev))
  assert.ok(p,JSON.stringify(events.at(-1)))
  assert.equal(events.at(-1)?.type,'plan')
+ assert.equal(p.totals.budget,600)
  assert.equal(p.totals.totalDurationMinutes,360)
  assert.equal(p.stops.at(-1)?.departureLocal,'18:00')
  assert.ok(p.stops.length>=3)
@@ -64,6 +84,22 @@ async function test(){
  assert.equal(fileName('https://thumb.wikimedia.org/wikipedia/commons/thumb/1/11/Example_photo.jpg/640px-Example_photo.jpg'),'Example photo.jpg')
  assert.equal(fileName('https://example.org/Example.jpg'),'')
  const originalPlan=JSON.stringify(p)
+ const stopOrder=p.stops.map(stop=>stop.id).reverse()
+ await assert.rejects(computeRedriftProposal({plan:p,trigger:'reorder',stopOrder:[first.id,first.id]}))
+ const manual=(await computeRedriftProposal({plan:p,trigger:'reorder',stopOrder})).candidatePlan
+ assert.deepEqual(manual.stops.map(s=>s.id),stopOrder)
+ assert.equal(manual.stops[0].arrivalLocal,first.arrivalLocal)
+ assert.equal(manual.legs[0].fromStopId,stopOrder[0])
+ assert.equal(manual.legs[0].toStopId,stopOrder[1])
+ assert.notEqual(manual.exports.googleMapsFullRouteUrl,p.exports.googleMapsFullRouteUrl)
+ assert.equal(manual.totals.estimatedSpend,p.totals.estimatedSpend)
+ const snapshot=readShare(shareHash({...manual,area:{...p.area,name:'東京'}}))
+ assert.equal(snapshot?.area,'東京')
+ assert.equal(snapshot?.people,3)
+ assert.equal(snapshot?.stops[0].name,manual.stops[0].name)
+ assert.ok(!JSON.stringify(snapshot).includes(prompt))
+ assert.equal(readShare('#trip=broken'),null)
+ assert.equal(readShare('#trip=e30'),null)
  await assert.rejects(computeRedriftProposal({plan:p,trigger:'replace_stop',targetStopId:first.id,lockedStopIds:[first.id]}))
  const change=await computeRedriftProposal({plan:p,trigger:'replace_stop',targetStopId:first.id,replacementPlaceId:p.backupPlaces[0].id})
  assert.equal(change.candidatePlan.stops[0].id,p.backupPlaces[0].id)

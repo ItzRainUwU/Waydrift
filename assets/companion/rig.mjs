@@ -10,7 +10,7 @@ export function createRig(model) {
   let last = null;
 
   // All channels are absolute, so clips can also be sampled in any order.
-  function pose(t, mode = 'Idle', x = 0, y = 0, viseme = null, smoothing = 1) {
+  function pose(t, mode = 'Idle', x = 0, y = 0, viseme = null, smoothing = 1, faceTime = t) {
     const speaking = mode === 'Speaking',
       focus = mode === 'Thinking',
       rain = mode === 'Rain',
@@ -71,7 +71,8 @@ export function createRig(model) {
             : 0.0001
     );
 
-    const time = ((t % cycle) + cycle) % cycle;
+    // Keep blinking and syllables live even when the body is at rest.
+    const time = ((faceTime % cycle) + cycle) % cycle;
     const blink = Math.max(
       ...[1.25, 3.65, 3.92].map((c) => Math.exp(-(((time - c) / 0.068) ** 2)))
     );
@@ -86,7 +87,7 @@ export function createRig(model) {
       const py = 0.254 + 0.088 * y + (focus ? 0.04 : rain ? -0.046 : bright ? 0.052 : 0);
       e.position.set(px, py, 0.841 - 0.403 * px * px - 0.412 * (py - 0.21) ** 2);
       e.rotation.set(-0.824 * (py - 0.21), 0.806 * px, 0);
-      e.scale.y = (1 - blink * 0.94) * (rain ? 0.82 : yay ? 0.86 : 1);
+      e.scale.y = rain ? 0.82 : yay ? 0.86 : 1;
 
       const by =
         0.51 +
@@ -142,6 +143,9 @@ export function createRig(model) {
         });
       });
     }
+    // Damping the eyelids with the head would smooth a short blink away.
+    n.EyeL.scale.y *= 1 - blink * 0.94;
+    n.EyeR.scale.y *= 1 - blink * 0.94;
   }
   return { pose, n };
 }

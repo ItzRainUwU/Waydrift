@@ -219,7 +219,7 @@ export async function computeRedriftProposal(
   ]);
 
   let pool = [...(plan.backupPlaces ?? [])];
-  if (trigger !== 'late' && (pool.length < 6 || (input.replacementPlaceId && !pool.some(p=>p.id===input.replacementPlaceId)))) {
+  if (trigger !== 'late' && trigger !== 'reorder' && (pool.length < 6 || (input.replacementPlaceId && !pool.some(p=>p.id===input.replacementPlaceId)))) {
     try {
       const extra = await findRealPlaces(
         plan.area.lat,
@@ -258,7 +258,17 @@ export async function computeRedriftProposal(
     nextWeather = refreshed.weather;
   }
 
-  if (trigger === 'rain' || trigger === 'refresh_weather') {
+  if (trigger === 'reorder') {
+    const ids = input.stopOrder ?? [];
+    if (ids.length !== nextStops.length || new Set(ids).size !== ids.length ||
+        ids.some(id => !usedIds.has(id))) {
+      throw new Error('Choose each stop exactly once.');
+    }
+    nextStops.sort((a,b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+    actionLabel = 'Preview new order';
+    headline = 'Your stops are in the new order.';
+    reason = 'Visit lengths stay the same. Travel times and opening hours have been checked again.';
+  } else if (trigger === 'rain' || trigger === 'refresh_weather') {
     const targetIdx = nextStops.findIndex(s => {
       if (lockedSet.has(s.id) || s.isSunsetGoal || s.indoorOutdoor === 'indoor') return false
       const arrival = hhmmToMinutes(s.arrivalLocal)
@@ -435,11 +445,11 @@ export async function computeRedriftProposal(
   }
 
   // Recompute real OSRM street legs for the candidate stops
-  const nextLegs = replacedStops.length ? await buildOrderedRouteLegs(nextStops, plan.request.mode) : plan.legs;
+  const nextLegs = trigger === 'reorder' || replacedStops.length ? await buildOrderedRouteLegs(nextStops, plan.request.mode) : plan.legs;
 
   // Recalculate arrival/departure ripples from real new leg durations (unless 'late' already shifted)
   if (trigger !== 'late' && nextStops.length > 0) {
-    let cursor = hhmmToMinutes(nextStops[0].arrivalLocal);
+    let cursor = hhmmToMinutes(plan.stops[0].arrivalLocal);
     for (let i = 0; i < nextStops.length; i++) {
       const stop = nextStops[i];
       const arrivalLocal = minutesToHHMM(cursor);
@@ -447,6 +457,9 @@ export async function computeRedriftProposal(
       nextStops[i] = {
         ...stop,
         order: i + 1,
+        reason: trigger === 'reorder'
+          ? stop.summary || 'Your chosen stop in ' + plan.area.name + '. Visit time updated for the new route.'
+          : stop.reason,
         arrivalLocal,
         departureLocal,
         arrivalLabel: formatTime12h(arrivalLocal),
@@ -490,6 +503,10 @@ export async function computeRedriftProposal(
 
   const oldSunset = plan.stops.find((s) => s.isSunsetGoal);
   const newSunset = nextStops.find((s) => s.isSunsetGoal);
+  if (newSunset && nextWeather.sunsetLocal &&
+      (nextWeather.sunsetLocal < newSunset.arrivalLocal || nextWeather.sunsetLocal > newSunset.departureLocal)) {
+    constraintWarnings.push('Sunset falls outside the visit to ' + newSunset.name + '.');
+  }
   const sunsetShift =
     oldSunset && newSunset
       ? hhmmToMinutes(newSunset.arrivalLocal) - hhmmToMinutes(oldSunset.arrivalLocal)
@@ -512,6 +529,13 @@ export async function computeRedriftProposal(
   const candidatePlan: DayPlan = {
     ...plan,
     request: {...plan.request, budget:effectiveBudget},
+    routeComparison: trigger === 'reorder' || replacedStops.length ? {
+      naiveOrderStopIds: nextStops.map(s => s.id),
+      optimizedOrderStopIds: nextStops.map(s => s.id),
+      naiveDistanceMeters: nextDistM, optimizedDistanceMeters: nextDistM,
+      savedMeters: 0, savedMinutes: 0,
+      method: trigger === 'reorder' ? 'Manual order' : 'Re-drift',
+    } : plan.routeComparison,
     weatherCheckedAt: nextWeather.checkedAt,
     weather: nextWeather,
     stops: nextStops,

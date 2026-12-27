@@ -70,6 +70,8 @@ export interface ParsedIntent {
 }
 
 export interface PlanRequestInput {
+  /** When set, the input budget is the total for the party. */
+  partySize?: number;
   prompt: string;
   date?: string; // YYYY-MM-DD override
   startTime?: string; // HH:mm override
@@ -262,6 +264,7 @@ export interface PlanExports {
 }
 
 export interface DayPlan {
+  partySize?: number;
   browserLookup?: boolean;
   id: string;
   title: string;
@@ -284,6 +287,7 @@ export interface DayPlan {
 }
 
 export type RedriftTrigger =
+  | 'reorder'
   | 'rain'
   | 'late'
   | 'budget'
@@ -294,6 +298,7 @@ export type RedriftTrigger =
 export interface RedriftRequestInput {
   plan: DayPlan;
   trigger: RedriftTrigger;
+  stopOrder?: string[];
   /** Natural-language change instruction for trigger='custom', e.g. "I'm 40 mins late" or "started raining" */
   instruction?: string;
   lockedStopIds?: string[];

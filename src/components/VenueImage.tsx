@@ -48,7 +48,8 @@ export function VenueImage({
     <>
       <img
         src={file ? src : getCategoryFallbackAsset(venue.category)}
-        alt={venue.name}
+        alt={detail ? venue.name : ''}
+        data-illustration={!file || undefined}
         title={title}
         loading="lazy"
         referrerPolicy="no-referrer"

@@ -3,6 +3,10 @@ import type {DayPlan, AgentTraceStep} from '@/types/waydrift'
 import {hhmmToMinutes,formatTime12h} from '@/lib/geo/routingMath'
 
 const paths:Record<string,string>={
+ grip:'M9 5h.1M15 5h.1M9 12h.1M15 12h.1M9 19h.1M15 19h.1',
+ tune:'M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z',
+ locate:'M12 2v4m0 12v4M2 12h4m12 0h4M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+ up:'M6 15l6-6 6 6',
  down:'M6 9l6 6 6-6',plus:'M12 4v16M4 12h16',sound:'M3 10v4m4-8v12m5-15v18m5-15v12m4-9v6',bike:'M8 16a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0Zm15 0a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0ZM4.5 16 9 8h7L12 16H4.5M7 5h3M8 5l4 11M14 4h2l3.5 12',car:'M3 17V11l3-7h12l3 7v6H3ZM4 10h16M6 14h1m10 0h1M5 17v3m14-3v3',
  bookmark:'M6 3h12v18l-6-4-6 4Z',left:'M20 12H4m7-7-7 7 7 7',arrow:'M4 12h16m-7-7 7 7-7 7',x:'M6 6l12 12M18 6 6 18',map:'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16',list:'M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11',
  play:'M8 4v16l12-8Z',stop:'M6 6h12v12H6z',lock:'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3',share:'M12 15V3m-5 5 5-5 5 5M4 13v8h16v-8',check:'M4 12l5 5L20 6'

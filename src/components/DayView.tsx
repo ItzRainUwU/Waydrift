@@ -1,4 +1,6 @@
 'use client'
+import {ShareLink} from './SharedTrip'
+import {ReorderStops} from './ReorderStops'
 import dynamic from 'next/dynamic'
 import {Fragment,useState,useEffect,useRef} from 'react'
 import type {useWaydrift,StopAlternativeOption} from '@/hooks/useWaydrift'
@@ -10,15 +12,19 @@ import {playSfx} from '@/lib/audio/sfx'
 
 const RouteMap=dynamic(()=>import('./RouteMap'),{ssr:false})
 type Agent=ReturnType<typeof useWaydrift>
-type Sheet='stop'|'change'|'why'|'export'|'replace'|'weather'|null
+type Sheet='order'|'stop'|'change'|'why'|'export'|'replace'|'weather'|null
 const external={target:'_blank',rel:'noreferrer'}
 const delta=(n:number)=>(n>0?'+':'')+n
 export function DayView({wd,home,notify}:{wd:Agent,home:()=>void,notify:(text:string)=>void}){
  const p=wd.plan!
  const {totals:t,weather,request,stops,legs}=p
+ const people=p.partySize??1
+ const originalTimes=new Map(stops.map(s=>[s.id,s.arrivalLabel]))
+ const sunsetStop=stops.find(s=>s.isSunsetGoal)??stops[stops.length-1]
  const photos=useVenuePhotos(stops)
  const [sheet,setSheet]=useState<Sheet>(null)
  const [selection,setSelection]=useState(0)
+ const [hovered,setHovered]=useState<number|null>(null)
  const [mapping,setMapping]=useState(false)
  const [choices,setChoices]=useState<StopAlternativeOption[]|null>(null)
  const [showError,setShowError]=useState(false)
@@ -31,15 +37,24 @@ export function DayView({wd,home,notify}:{wd:Agent,home:()=>void,notify:(text:st
  useEffect(()=>()=>clearTimeout(flashTimer.current),[])
  const selected=Math.min(selection,stops.length-1)
  const stop=stops[selected],last=stops.at(-1)!
+ useEffect(()=>{
+   if(sheet!=='replace')return
+   const controller=new AbortController()
+   wd.fetchStopAlternatives(stop.id,false,controller.signal).then(
+     options=>{if(!controller.signal.aborted)setChoices(options)},
+     ()=>{if(!controller.signal.aborted)setChoices([])}
+   )
+   return ()=>controller.abort()
+ },[sheet,stop.id,wd.fetchStopAlternatives])
  const proposal=wd.redriftProposal
  const lockedNames=stops.filter(s=>s.locked).map(s=>s.name)
  const saved=wd.savedPlans.find(e=>e.plan.id===p.id)
  const isSaved=saved&&JSON.stringify(saved.plan)===JSON.stringify(p)
  const price=(n:number)=>money(p,n)
  const weatherRisk=weather.hourly.find(pt=>pt.isRainRisk && (pt.hour+1)*60>hhmmToMinutes(stops[0].arrivalLocal)&&pt.hour*60<hhmmToMinutes(last.departureLocal))
- const mismatch=weather.sunsetLocal&&request.anchorSunset&&(last.arrivalLocal>weather.sunsetLocal||last.departureLocal<weather.sunsetLocal)
+ const mismatch=weather.sunsetLocal&&request.anchorSunset&&(sunsetStop.arrivalLocal>weather.sunsetLocal||sunsetStop.departureLocal<weather.sunsetLocal)
  useEffect(()=>{setShowError(Boolean(wd.errorState));if(wd.errorState)pulseMood('rain')},[wd.errorState])
- useEffect(()=>{setSelection(0);setMapping(false);list.current?.scrollTo(0,0);window.scrollTo(0,0);playSfx('planReady')},[p.id])
+ useEffect(()=>{setSelection(0);setHovered(null);setMapping(false);list.current?.scrollTo(0,0);window.scrollTo(0,0);playSfx('planReady')},[p.id])
  useEffect(()=>{
    wd.speakNote(p.spirit.headlineNote,p.spirit.mood)
  },[p.id,p.spirit.headlineNote,p.spirit.mood,wd.speakNote])
@@ -68,39 +83,40 @@ export function DayView({wd,home,notify}:{wd:Agent,home:()=>void,notify:(text:st
        <button onClick={home}><Icon name="left"/>Edit request</button>
        <div className="inline">
          <button onClick={save} disabled={!!isSaved}><Icon name={isSaved?'check':'bookmark'}/>{isSaved?'Saved':saved?'Update save':'Save'}</button>
-         <button onClick={()=>setSheet('export')} aria-label="Export route"><Icon name="share"/></button>
+         <button onClick={()=>setSheet('export')} aria-label="Share and export route"><Icon name="share"/>Share</button>
        </div>
      </div>
      <div className="eyebrow">{dateLabel(request.date)} · {stops[0].arrivalLabel} – {last.departureLabel}</div>
      <h1>{p.title}</h1>
      <div id="stats">{duration(t.totalDurationMinutes)} · {t.totalTravelMinutes} min {request.mode} · Est. {price(t.estimatedSpend)}{t.budget!==null?' of '+price(t.budget):''}{p.routeComparison.savedMeters>=150?' · Saved '+distance(p.routeComparison.savedMeters):''}</div>
+     {people>1&&<p className="groupSpend">Prices per person · Est. {price(t.estimatedSpend*people)} for {people} travelers</p>}
      {t.overBudget&&<p className="warning">Over budget by {price(t.estimatedSpend-t.budget!)}.</p>}
-     {mismatch&&<p className="warning">Sunset at {weather.sunsetLocal} falls outside the last visit.</p>}
+     {mismatch&&<p className="warning">Sunset at {weather.sunsetLocal} falls outside your visit to {sunsetStop.name}.</p>}
      {t.unverifiedLegCount>0&&<p className="warning">Dashed routes are estimates. Check directions before leaving.</p>}
-     <button className="weatherLink" onClick={()=>setSheet('weather')}>
+     <div className="tripTools"><button className="weatherLink" onClick={()=>setSheet('weather')}>
       <Icon name={weatherRisk?'rain-alert':'cloud-partly'}/>
       {!weather.available?'Forecast unavailable':weatherRisk?weatherRisk.precipitationProbability+'% rain at '+weatherRisk.label:'Hourly forecast'}
       <Icon name="arrow"/>
      </button>
+     {stops.length>1&&<button onClick={()=>setSheet('order')}><Icon name="list"/>Reorder</button>}
+     </div>
     </div>
-    <section id="message" key={wd.dialogueKey} className={'bubblePop'+(wd.isSpeaking?' talking':'')}>
-     <button type="button" id="dock" className={'dockBtn'+(wd.isSpeaking?' bouncing':'')} aria-label="Replay companion note" onClick={()=>{if(wd.isSpeaking)wd.stopSpeaking();else wd.speakNote(p.spirit.headlineNote,flashMood??wd.spiritMood)}}><Spirit mood={flashMood??wd.spiritMood} speaking={wd.isSpeaking}/></button>
-     <div><p aria-live="polite">{wd.isSpeaking?wd.spokenText:p.spirit.headlineNote}{wd.isSpeaking&&<span className="typeCaret" aria-hidden/>}</p>
+    <section id="message" key={p.id} className={'bubblePop'+(wd.isSpeaking?' talking':'')}>
+     <button type="button" id="dock" className="dockBtn" title={wd.isSpeaking?'Skip message':'Replay companion chirp'} aria-label={wd.isSpeaking?'Skip message':'Replay companion chirp'} onClick={()=>{if(wd.isSpeaking)wd.stopSpeaking();else wd.speakNote(p.spirit.headlineNote,flashMood??wd.spiritMood)}}><Spirit mood={flashMood??wd.spiritMood} speaking={wd.isSpeaking}/></button>
+     <div><span className="srOnly" role="status">{p.spirit.headlineNote}</span><p className="dialogue" aria-hidden><span className="noteSize">{p.spirit.headlineNote}</span><span>{wd.isSpeaking?wd.spokenText:p.spirit.headlineNote}{wd.isSpeaking&&<span className="typeCaret"/>}</span></p>
        <div className="inline"><button id="why" onClick={()=>setSheet('why')}>How I planned this</button>
-       <button className="listen" onClick={()=>{
-         if(wd.isSpeaking)wd.stopSpeaking();else wd.speakNote(p.spirit.headlineNote,flashMood??wd.spiritMood)
-       }}><Icon name={wd.isSpeaking?'stop':'sound'}/>{wd.isSpeaking?'Skip':'Replay'}</button></div>
+       </div>
      </div>
     </section>
-    <div id="stops">
+    <div id="stops" key={p.id+'-stops'}>
      {stops.map((s,i)=><Fragment key={s.id}>
-       <button className={'stop '+(selected===i?'sel':'')} onFocus={()=>setSelection(i)} onClick={()=>pick(i)}>
+       <button style={{animationDelay:Math.min(i,6)*58+'ms'}} className={'stop'+(selected===i?' sel':'')+(hovered===i?' mapHover':'')} onFocus={()=>setSelection(i)} onPointerEnter={()=>setHovered(i)} onPointerLeave={()=>setHovered(prev=>prev===i?null:prev)} onClick={()=>pick(i)}>
          <span className="num">{i+1}</span>
          <span><time>{s.arrivalLabel}</time><b>{s.name}{s.locked&&<Icon name="lock"/>}</b>
           <small>{s.indoorOutdoor==='mixed'?'Mixed':s.indoorOutdoor==='indoor'?'Indoors':'Outdoors'} · {s.priceConfidence==='free'?'Free':'Est. '+price(s.estimatedCost)}{s.openingHoursStatus==='closed'?' · May be closed':''}</small></span>
          <VenueImage venue={s} photo={photos[s.id]}/>
        </button>
-       {legs[i]&&<a className="walk" {...external} href={legs[i].googleMapsDirUrl} title={'Directions to '+legs[i].toName}>
+       {legs[i]&&<a style={{animationDelay:Math.min(i,6)*58+29+'ms'}} className="walk" {...external} href={legs[i].googleMapsDirUrl} title={'Directions to '+legs[i].toName}>
          <Icon name={request.mode==='walking'?'walk':'route-optimize'}/>{!legs[i].verified?'Est. ':''}{legs[i].durationMinutes} min · {distance(legs[i].distanceMeters)} ↗
        </a>}
      </Fragment>)}
@@ -112,11 +128,12 @@ export function DayView({wd,home,notify}:{wd:Agent,home:()=>void,notify:(text:st
     </div>
   </article>
   <section id="map" aria-label="Route map">
-    <RouteMap plan={p} selected={selected} onPick={pick}/>
+    <RouteMap plan={p} selected={selected} hovered={hovered} onHover={setHovered} onPick={pick}/>
     <Forecast plan={p}/>
-    <button className="mapCaption" onClick={()=>pick(selected)}><span className="num">{selected+1}</span>{stop.name}</button>
+    <button className="mapCaption" onClick={()=>pick(selected)}><span className="num">{selected+1}</span><span className="mapStopName">{stop.name}</span></button>
     <button id="back" onClick={()=>{setMapping(false);requestAnimationFrame(()=>document.getElementById('mapToggle')?.focus())}}><Icon name="list"/>Itinerary</button>
   </section>
+  {sheet==='order'&&<ReorderStops stops={stops} close={close} apply={stopOrder=>revise({trigger:'reorder',stopOrder})}/>}
   {sheet==='stop'&&<Modal title={stop.name} close={close}>
     <VenueImage venue={stop} photo={photos[stop.id]} detail/>
     <small>{stop.arrivalLabel} – {stop.departureLabel} · {stop.indoorOutdoor} · {stop.priceConfidence==='free'?'Free':'Est. '+price(stop.estimatedCost)}</small>
@@ -127,10 +144,7 @@ export function DayView({wd,home,notify}:{wd:Agent,home:()=>void,notify:(text:st
     <a className="main" {...external} href={stop.externalLinks.googleMapsDirections}>Get directions ↗</a>
     <div className="pair">
       <button onClick={()=>{const nextLocked=!stop.locked;wd.toggleLockStop(stop.id);pulseMood('happy');playSfx('lock');notify(nextLocked?`Protected ${stop.name} for Re-drift.`:`Unlocked ${stop.name}.`)}}><Icon name="lock"/>{stop.locked?'Unlock':'Keep stop'}</button>
-      <button disabled={stop.locked} onClick={async()=>{
-        setChoices(null);setSheet('replace')
-        try{setChoices(await wd.fetchStopAlternatives(stop.id))}catch{setChoices([])}
-      }}>Replace</button>
+      <button disabled={stop.locked} onClick={()=>{setChoices(null);setSheet('replace')}}>Replace</button>
     </div>
     <button onClick={locate}>{mapping?'Find in itinerary':'Locate on map'}</button>
   </Modal>}
@@ -146,7 +160,7 @@ export function DayView({wd,home,notify}:{wd:Agent,home:()=>void,notify:(text:st
     <div className="agentGrid">
       <div><small>Reasoning</small><b>{formatModelLabel(p.llmProviderUsed)}</b></div>
       <div><small>Live checks</small><b>{p.trace.length} tool steps</b></div>
-      <div><small>Route optimization</small><b>{p.routeComparison.savedMeters>=100?'Saved '+distance(p.routeComparison.savedMeters):'Optimal flow'}</b></div>
+      <div><small>Route optimization</small><b>{p.routeComparison.savedMeters>=100?'Saved '+distance(p.routeComparison.savedMeters):p.routeComparison.method}</b></div>
       <div><small>Forecast</small><b>{weather.available?(weather.sunsetLocal?'Sunset '+weather.sunsetLocal:'Open-Meteo live'):'Unavailable'}</b></div>
     </div>
     <small>{distance(t.totalDistanceMeters)} · {t.totalTravelMinutes} minutes {request.mode}. Costs are estimates based on venue type; confirm hours before leaving.</small>
@@ -154,12 +168,14 @@ export function DayView({wd,home,notify}:{wd:Agent,home:()=>void,notify:(text:st
     <a href={p.exports.openStreetMapUrl} {...external}>© OpenStreetMap contributors ↗</a>
   </Modal>}
   {sheet==='export'&&<Modal title="Take your plan with you" close={close}>
-    <a className="main" {...external} href={p.exports.googleMapsFullRouteUrl}>Open route in Google Maps ↗</a>
+    <ShareLink plan={p}/>
+    <a {...external} href={p.exports.googleMapsFullRouteUrl}>Open route in Google Maps ↗</a>
     <button onClick={async()=>{
       const lines=[
         `${p.title} (${dateLabel(request.date)}, ${stops[0].arrivalLabel} – ${last.departureLabel})`,
         `${p.area.displayName} · ${duration(t.totalDurationMinutes)} · ${t.totalTravelMinutes} min ${request.mode} · Est. ${price(t.estimatedSpend)}${t.budget!==null?' of '+price(t.budget):''}`,
         '',
+        ...(people>1?['Prices per person. Group estimate for '+people+': '+price(t.estimatedSpend*people),'']:[]),
         ...stops.flatMap((s,i)=>{
           const leg=legs[i]
           const row=`${s.order}. ${s.arrivalLabel}–${s.departureLabel} ${s.name} (${s.indoorOutdoor}, ${s.priceConfidence==='free'?'Free':'Est. '+price(s.estimatedCost)})`
@@ -203,7 +219,7 @@ export function DayView({wd,home,notify}:{wd:Agent,home:()=>void,notify:(text:st
       <button>Shift start</button>
     </form>
     <form className="adjust" onSubmit={e=>{e.preventDefault();revise({trigger:'budget',newBudget:Number(new FormData(e.currentTarget).get('budget'))})}}>
-      <label>New budget ({t.currencyCode})<input type="number" name="budget" min={0} step="0.01" defaultValue={Math.floor(t.estimatedSpend*.8)} required/></label>
+      <label>New budget per person ({t.currencyCode})<input type="number" name="budget" min={0} step="0.01" defaultValue={Math.floor(t.estimatedSpend*.8)} required/></label>
       <button>Trim cost</button>
     </form>
   </Modal>}
@@ -214,10 +230,11 @@ export function DayView({wd,home,notify}:{wd:Agent,home:()=>void,notify:(text:st
     {lockedNames.length>0&&<small className="protectedNote">Protected stops kept: {lockedNames.join(', ')}</small>}
     {proposal.diff.replacedStops.map(r=><div className="swapCard" key={r.oldStop.id}><del>{r.oldStop.name}</del><strong>{r.newStop.name}</strong></div>)}
     <div className="compare">
-      {proposal.candidatePlan.stops.map((s,i)=><div key={s.id}><span>{s.order}. {s.name}{s.locked?' · Locked':''}</span><span>{stops[i]&&s.arrivalLabel!==stops[i].arrivalLabel&&<del>{stops[i].arrivalLabel} </del>}{s.arrivalLabel}</span></div>)}
+      {proposal.candidatePlan.stops.map((s,i)=><div key={s.id}><span>{s.order}. {s.name}{s.locked?' · Locked':''}</span><span>{originalTimes.has(s.id)&&originalTimes.get(s.id)!==s.arrivalLabel&&<del>{originalTimes.get(s.id)}</del>}{s.arrivalLabel}</span></div>)}
     </div>
     <p>Finish at {proposal.candidatePlan.stops.at(-1)!.departureLabel} · {proposal.candidatePlan.totals.totalTravelMinutes} min {request.mode} ({delta(proposal.diff.travelMinutesDelta)} min)</p>
     <p>Est. {price(t.estimatedSpend)} → {price(proposal.candidatePlan.totals.estimatedSpend)}{proposal.candidatePlan.totals.budget!==null?' of '+price(proposal.candidatePlan.totals.budget):''}</p>
+    {people>1&&<small>Group estimate for {people} travelers · {price(proposal.candidatePlan.totals.estimatedSpend*people)}</small>}
     {proposal.diff.sunsetArrivalShiftMinutes!==null&&<small>Sunset stop arrival: {proposal.diff.sunsetArrivalShiftMinutes===0?'unchanged':`${delta(proposal.diff.sunsetArrivalShiftMinutes)} min`}</small>}
     {proposal.diff.constraintWarnings.map((warning,i)=><small key={i} className="warning">{warning}</small>)}
     <button className="main" onClick={()=>{setSelection(proposal.diff.replacedStops[0]?.stopIndex??0);wd.acceptRedrift();pulseMood('happy');playSfx('redrift');notify('Plan updated. Undo is available.')}}>Apply changes</button>

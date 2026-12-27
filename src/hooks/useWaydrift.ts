@@ -196,6 +196,7 @@ export function useWaydrift() {
   const requestRedrift = useCallback(
     async (options: {
       trigger: RedriftTrigger;
+      stopOrder?: string[];
       instruction?: string;
       delayMinutes?: number;
       newBudget?: number;
@@ -278,9 +279,10 @@ export function useWaydrift() {
   }, []);
 
   const fetchStopAlternatives = useCallback(
-    async (targetStopId: string, requireIndoor = false): Promise<StopAlternativeOption[]> => {
+    async (targetStopId: string, requireIndoor = false, signal?: AbortSignal): Promise<StopAlternativeOption[]> => {
       if (!plan) return [];
       const res = await fetch('/api/places/alternatives', {
+        signal,
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ plan, targetStopId, requireIndoor, limit: 6 }),
@@ -331,8 +333,6 @@ export function useWaydrift() {
     URL.revokeObjectURL(url);
   }, [plan]);
 
-  const speakNote=useCallback((text?:string,moodOverride?:SpiritMood)=>play(text||plan?.spirit.headlineNote||plan?.spirit.spokenSummary||'',moodOverride??plan?.spirit.mood??spiritMood),[plan,play,spiritMood])
-
   const resetToHome = useCallback(() => {
     stopSpeaking();
     cancelPlan();
@@ -373,7 +373,7 @@ export function useWaydrift() {
     loadSavedPlan,
     deleteSavedPlan,
     downloadIcs,
-    speakNote,
+    speakNote: play,
     stopSpeaking,
     resetToHome,
   };

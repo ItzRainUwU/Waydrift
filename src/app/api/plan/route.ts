@@ -8,6 +8,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const PlanBodySchema = z.object({
+  partySize: z.number().int().min(1).max(99).optional(),
   prompt: z.string().min(2).max(500),
   date: z.string().date().optional(),
   startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),

@@ -39,6 +39,7 @@ import {
   buildStopExternalLinks,
 } from '@/lib/geo/externalLinks';
 import { localOnly, type Generate } from './generation';
+import { splitBudget } from '@/lib/trip';
 import { parseUserIntent } from '@/lib/agent/intentParser';
 
 type EmitFn = (event: PlanStreamEvent) => void;
@@ -304,7 +305,7 @@ Return strictly JSON:
   const compactContext = {
     area: `${area.name}, ${area.country}`,
     mode: intent.mode,
-    budget: intent.budget ? `${area.currencySymbol}${intent.budget}` : 'flexible',
+    budget: intent.budget !== null ? `${area.currencySymbol}${intent.budget}` : 'flexible',
     estimatedSpend: `${area.currencySymbol}${totalSpend}`,
     sunsetLocal: weather.sunsetLocal,
     rainAlerts: weather.alerts.filter((a) => a.type === 'rain').map((a) => a.message),
@@ -507,6 +508,10 @@ export async function runWaydriftAgent(
   } else if (intent.budgetCurrencySymbol) {
     area.currencyCode = intent.budgetCurrencyCode;
     area.currencySymbol = intent.budgetCurrencySymbol;
+  }
+  // Planner costs and all Re-drift budgets are per traveler.
+  if (input.partySize && input.partySize > 1 && intent.budget !== null) {
+    intent.budget = Number(splitBudget(String(intent.budget), input.partySize, area.currencyCode));
   }
   if(weather.available)intent.date=weather.date
   else weather.date=intent.date
@@ -867,6 +872,7 @@ export async function runWaydriftAgent(
     .slice(0, 32);
 
   const plan: DayPlan = {
+    partySize: input.partySize ?? 1,
     id: `plan_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
     title: editorial.title,
     createdAt: new Date().toISOString(),

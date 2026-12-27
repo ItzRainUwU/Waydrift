@@ -2,7 +2,7 @@
 
 import type { SpiritMood } from '@/types/waydrift';
 
-export type SfxKind = 'pin' | 'unpin' | 'planReady' | 'redrift' | 'lock';
+export type SfxKind = 'pin' | 'unpin' | 'planReady' | 'redrift' | 'lock' | 'tap' | 'surprise' | 'rainShimmer';
 
 const MUTE_KEY = 'waydrift.sfxMuted.v1';
 let sharedCtx: AudioContext | null = null;
@@ -31,12 +31,14 @@ export function unlockAudio() {
 
 export function isSfxMuted(): boolean {
   if (typeof window === 'undefined') return false;
-  return window.localStorage.getItem(MUTE_KEY) === '1';
+  try { return window.localStorage.getItem(MUTE_KEY) === '1' || sessionMute; } catch { return sessionMute; }
 }
 
+let sessionMute = false;
 export function setSfxMuted(muted: boolean) {
   if (typeof window === 'undefined') return;
-  window.localStorage.setItem(MUTE_KEY, muted ? '1' : '0');
+  sessionMute = muted;
+  try { window.localStorage.setItem(MUTE_KEY, muted ? '1' : '0'); } catch { /* session only */ }
 }
 
 function playBellNote(
@@ -150,6 +152,22 @@ export function playSpiritSyllable(char: string, mood: SpiritMood = 'idle', risi
   }
 }
 
+function playSoftTap(ctx: AudioContext) {
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(540, now);
+  osc.frequency.exponentialRampToValueAtTime(420, now + 0.048);
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(0.025, now + 0.005);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.065);
+}
+
 /**
  * Cozy kalimba-like chimes for key interactions only (respects user mute setting).
  */
@@ -161,10 +179,25 @@ export function playSfx(kind: SfxKind) {
   if (!ctx) return;
 
   try {
+    if (kind === 'rainShimmer') {
+      // Passive ambient cue: only chime if audio is already unlocked by a user gesture.
+      if (ctx.state !== 'running') return;
+      playBellNote(ctx, 880.0, 0, 0.32, 0.024); // A5
+      playBellNote(ctx, 783.99, 0.16, 0.34, 0.026); // G5
+      playBellNote(ctx, 659.25, 0.34, 0.42, 0.024); // E5
+      playBellNote(ctx, 587.33, 0.56, 0.52, 0.022); // D5
+      return;
+    }
     if (ctx.state === 'suspended') {
       ctx.resume().catch(() => {});
     }
-    if (kind === 'pin') {
+    if (kind === 'tap') {
+      playSoftTap(ctx);
+    } else if (kind === 'surprise') {
+      playBellNote(ctx, 783.99, 0, 0.14, 0.045); // G5
+      playBellNote(ctx, 987.77, 0.055, 0.16, 0.048); // B5
+      playBellNote(ctx, 1174.66, 0.11, 0.24, 0.055); // D6
+    } else if (kind === 'pin') {
       playBellNote(ctx, 783.99, 0, 0.14, 0.07); // G5
       playBellNote(ctx, 1046.5, 0.055, 0.18, 0.065); // C6
     } else if (kind === 'unpin') {

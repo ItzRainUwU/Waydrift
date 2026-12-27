@@ -6,53 +6,89 @@ import type { DayPlan, RouteLeg } from '@/types/waydrift';
 import { WAYDRIFT_MAP_CONFIG as config } from '@/lib/mapConfig';
 import { applyWaydriftMapTheme } from '@/lib/mapTheme';
 
-type Props = { plan: DayPlan; selected: number; onPick: (i: number) => void };
+type Props = {
+  plan: DayPlan;
+  selected: number;
+  hovered?: number | null;
+  onHover?: (i: number | null) => void;
+  onPick: (i: number) => void;
+};
 
-function buildRouteFeatures(legs: RouteLeg[], progress: number) {
+function buildRouteFeatures(legs: RouteLeg[]) {
+  return {
+    type: 'FeatureCollection' as const,
+    features: legs.filter(leg => leg.geometry.coordinates.length >= 2).map(leg => ({
+      type: 'Feature' as const,
+      geometry: leg.geometry,
+      properties: { verified: leg.verified },
+    })),
+  };
+}
+
+function buildPartialRouteFeatures(legs: RouteLeg[], progress: number) {
+  if (progress >= 1) return buildRouteFeatures(legs);
+  const validLegs = legs.filter((leg) => leg.geometry.coordinates.length >= 2);
+  let totalLen = 0;
+  const legMetrics = validLegs.map((leg) => {
+    const coords = leg.geometry.coordinates;
+    const segs: number[] = [];
+    let len = 0;
+    for (let i = 1; i < coords.length; i++) {
+      const d = Math.hypot(coords[i][0] - coords[i - 1][0], coords[i][1] - coords[i - 1][1]);
+      segs.push(d);
+      len += d;
+    }
+    totalLen += len;
+    return { leg, coords, segs, len };
+  });
+  if (totalLen <= 0 || progress <= 0) {
+    return { type: 'FeatureCollection' as const, features: [] };
+  }
+  let remaining = totalLen * progress;
   const features: Array<{
     type: 'Feature';
     geometry: { type: 'LineString'; coordinates: [number, number][] };
     properties: { verified: boolean };
   }> = [];
 
-  const totalLegs = legs.length;
-  if (totalLegs === 0) return { type: 'FeatureCollection' as const, features };
-
-  const scaled = Math.max(0, Math.min(1, progress)) * totalLegs;
-
-  legs.forEach((leg, idx) => {
-    const coords = leg.geometry.coordinates;
-    if (coords.length < 2) return;
-    const legProgress = Math.max(0, Math.min(1, scaled - idx));
-    if (legProgress <= 0) return;
-
-    if (legProgress >= 1) {
+  for (const { leg, coords, segs, len } of legMetrics) {
+    if (remaining <= 0) break;
+    if (remaining >= len) {
       features.push({
         type: 'Feature',
-        geometry: leg.geometry,
+        geometry: { type: 'LineString', coordinates: coords },
         properties: { verified: leg.verified },
       });
-      return;
+      remaining -= len;
+    } else {
+      const partial: [number, number][] = [coords[0]];
+      for (let i = 0; i < segs.length; i++) {
+        const segLen = segs[i];
+        if (remaining >= segLen) {
+          partial.push(coords[i + 1]);
+          remaining -= segLen;
+        } else {
+          if (segLen > 0) {
+            const frac = remaining / segLen;
+            partial.push([
+              coords[i][0] + (coords[i + 1][0] - coords[i][0]) * frac,
+              coords[i][1] + (coords[i + 1][1] - coords[i][1]) * frac,
+            ]);
+          }
+          remaining = 0;
+          break;
+        }
+      }
+      if (partial.length >= 2) {
+        features.push({
+          type: 'Feature',
+          geometry: { type: 'LineString', coordinates: partial },
+          properties: { verified: leg.verified },
+        });
+      }
+      break;
     }
-
-    const exactIdx = legProgress * (coords.length - 1);
-    const whole = Math.floor(exactIdx);
-    const frac = exactIdx - whole;
-    const sliced = coords.slice(0, whole + 1);
-    if (whole + 1 < coords.length) {
-      const a = coords[whole];
-      const b = coords[whole + 1];
-      sliced.push([a[0] + (b[0] - a[0]) * frac, a[1] + (b[1] - a[1]) * frac]);
-    }
-    if (sliced.length >= 2) {
-      features.push({
-        type: 'Feature',
-        geometry: { type: 'LineString', coordinates: sliced },
-        properties: { verified: leg.verified },
-      });
-    }
-  });
-
+  }
   return { type: 'FeatureCollection' as const, features };
 }
 
@@ -125,10 +161,11 @@ function buildNaiveOrderLine(plan: DayPlan) {
   };
 }
 
-export default function RouteMap({ plan, selected, onPick }: Props) {
+export default function RouteMap({ plan, selected, hovered = null, onHover, onPick }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapInstance | null>(null);
   const pick = useRef(onPick);
+  const hover = useRef(onHover);
   const [failed, setFailed] = useState(false);
   const [ready, setReady] = useState(false);
   const [is3D, setIs3D] = useState(true);
@@ -144,11 +181,15 @@ export default function RouteMap({ plan, selected, onPick }: Props) {
 
   useEffect(() => {
     setShowNaive(false);
-  }, [plan.id]);
+  }, [plan]);
 
   useEffect(() => {
     pick.current = onPick;
   }, [onPick]);
+
+  useEffect(() => {
+    hover.current = onHover;
+  }, [onHover]);
 
   useEffect(() => {
     let disposed = false;
@@ -174,7 +215,7 @@ export default function RouteMap({ plan, selected, onPick }: Props) {
         attributionControl: { compact: true },
       }));
       map.current = m;
-      if (reduceMotion) setIs3D(false);
+      setIs3D(!reduceMotion);
 
       let fallback = false;
       let loaded = false;
@@ -185,12 +226,14 @@ export default function RouteMap({ plan, selected, onPick }: Props) {
         legs.forEach((l) => l.geometry.coordinates.forEach((c) => bounds.extend(c)));
         const height = m.getContainer().offsetHeight;
         if (height > 0) {
+          // Leave room for the forecast, comparison, controls and full marker radius.
+          const mobile = window.matchMedia('(max-width:850px)').matches;
           m.fitBounds(bounds, {
             duration: animate && !reduceMotion ? 600 : 0,
             maxZoom: 16.2,
             padding: {
-              top: Math.min(163, height * 0.32),
-              bottom: Math.min(115, height * 0.25),
+              top: Math.min(mobile ? 195 : 220, height * 0.39),
+              bottom: Math.min(mobile ? 234 : 196, height * 0.42),
               left: 56,
               right: 56,
             },
@@ -213,6 +256,10 @@ export default function RouteMap({ plan, selected, onPick }: Props) {
         el.textContent = String(i + 1);
         el.title = s.name;
         el.setAttribute('aria-label', `${i + 1}. ${s.name}`);
+        el.onpointerenter = () => hover.current?.(i);
+        el.onpointerleave = () => hover.current?.(null);
+        el.onfocus = () => hover.current?.(i);
+        el.onblur = () => hover.current?.(null);
         el.onclick = () => pick.current(i);
         return new lib.Marker({ element: el }).setLngLat([s.lng, s.lat]).addTo(m);
       });
@@ -304,10 +351,9 @@ export default function RouteMap({ plan, selected, onPick }: Props) {
           },
         });
 
-        const initialProgress = reduceMotion ? 1 : 0.02;
         m.addSource('walks', {
           type: 'geojson',
-          data: buildRouteFeatures(legs, initialProgress),
+          data: reduceMotion ? buildRouteFeatures(legs) : buildPartialRouteFeatures(legs, 0),
         });
 
         // Subtle warm sunset glow beneath the route
@@ -320,7 +366,8 @@ export default function RouteMap({ plan, selected, onPick }: Props) {
             'line-color': '#E47451',
             'line-width': 16,
             'line-blur': 8,
-            'line-opacity': 0.28,
+            'line-opacity': reduceMotion ? 0.28 : 0,
+            'line-opacity-transition': {duration: 420, delay: 0},
           },
         });
 
@@ -335,6 +382,8 @@ export default function RouteMap({ plan, selected, onPick }: Props) {
               paint: {
                 'line-color': casing ? config.colors.routeCasing : config.colors.routeLine,
                 'line-width': casing ? 9.5 : 5,
+                'line-opacity': reduceMotion ? 1 : 0,
+                'line-opacity-transition': {duration: 320, delay: 0},
                 ...(!verified ? { 'line-dasharray': [1.2, 2] } : {}),
               },
             });
@@ -345,20 +394,37 @@ export default function RouteMap({ plan, selected, onPick }: Props) {
         setReady(true);
         setFailed(false);
 
-        // Smooth progressive route-draw animation (780ms ease-out)
-        if (!reduceMotion && legs.length > 0) {
-          const startedAt = performance.now();
-          const durationMs = 780;
+        // Smoothly draw the route from Stop 1 to the final stop when motion is enabled.
+        if (!reduceMotion) {
+          const drawDuration = 680;
+          let startTime = 0;
+          let lastDraw = 0;
+          let faded = false;
+
           const step = (now: number) => {
-            if (disposed) return;
-            const t = Math.min(1, (now - startedAt) / durationMs);
-            const eased = 1 - Math.pow(1 - t, 3);
-            const src = m.getSource('walks') as GeoJSONSource | undefined;
-            src?.setData(buildRouteFeatures(legs, eased));
+            if (disposed || !m.getLayer('route-glow')) return;
+            if (!startTime) startTime = now;
+            if (!faded) {
+              faded = true;
+              m.setPaintProperty('route-glow', 'line-opacity', 0.28);
+              for (const verified of [true, false]) {
+                for (const casing of [true, false]) {
+                  m.setPaintProperty(`route-${verified}-${casing}`, 'line-opacity', 1);
+                }
+              }
+            }
+            const t = Math.min(1, (now - startTime) / drawDuration);
+            if (t >= 1 || now - lastDraw >= 28) {
+              lastDraw = now;
+              const eased = 1 - Math.pow(1 - t, 3);
+              const src = m.getSource('walks') as GeoJSONSource | undefined;
+              src?.setData(t >= 1 ? buildRouteFeatures(legs) : buildPartialRouteFeatures(legs, eased));
+            }
             if (t < 1) {
               animFrame = requestAnimationFrame(step);
             }
           };
+
           animFrame = requestAnimationFrame(step);
         }
       });
@@ -391,6 +457,13 @@ export default function RouteMap({ plan, selected, onPick }: Props) {
       });
     }
   }, [selected, ready, stops]);
+
+  useEffect(() => {
+    if (!ready) return;
+    container.current
+      ?.querySelectorAll('.geoPin')
+      .forEach((pin, i) => pin.classList.toggle('hovered', hovered === i));
+  }, [hovered, ready]);
 
   useEffect(() => {
     if (!ready || !map.current) return;
@@ -438,7 +511,7 @@ export default function RouteMap({ plan, selected, onPick }: Props) {
               aria-pressed={showNaive}
               title="Overlay unoptimized stop order vs. Waydrift's OSRM route"
             >
-              {showNaive ? 'Hide naive order' : 'Compare naive order'}
+              {showNaive ? 'Hide original order' : 'Compare original order'}
             </button>
           )}
           <button
@@ -455,11 +528,11 @@ export default function RouteMap({ plan, selected, onPick }: Props) {
       {ready && !failed && showNaive && (
         <div className="naiveBadge" role="status">
           <span className="naiveSwatch" aria-hidden="true" />
-          Dashed: unoptimized order ·{' '}
+          Original order in dashes
           <b>
             {plan.routeComparison.savedMeters >= 100
               ? `Waydrift saves ${savedKm} km${plan.routeComparison.savedMinutes > 0 ? ` (~${plan.routeComparison.savedMinutes} min)` : ''}`
-              : 'Waydrift reordered stops cleanly'}
+              : 'Route comparison'}
           </b>
         </div>
       )}
@@ -474,12 +547,14 @@ export default function RouteMap({ plan, selected, onPick }: Props) {
               <button
                 title={s.name}
                 key={s.id}
+                onPointerEnter={() => onHover?.(i)}
+                onPointerLeave={() => onHover?.(null)}
                 onClick={() => onPick(i)}
                 style={{
                   left: pos(lng, s.lng) * 100 + '%',
                   bottom: pos(lat, s.lat) * 100 + '%',
                 }}
-                className={'geoPin ' + (selected === i ? 'current' : '')}
+                className={'geoPin' + (selected === i ? ' current' : '') + (hovered === i ? ' hovered' : '')}
               >
                 {i + 1}
               </button>

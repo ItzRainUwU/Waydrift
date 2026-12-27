@@ -9,7 +9,8 @@ export const dynamic = 'force-dynamic';
 
 const RedriftSchema = z.object({
   plan: z.any(),
-  trigger: z.enum(['rain', 'late', 'budget', 'replace_stop', 'refresh_weather', 'custom']),
+  stopOrder: z.array(z.string()).min(2).max(20).optional(),
+  trigger: z.enum(['reorder', 'rain', 'late', 'budget', 'replace_stop', 'refresh_weather', 'custom']),
   instruction: z.string().trim().min(2).max(260).optional(),
   lockedStopIds: z.array(z.string()).optional(),
   completedStopIds: z.array(z.string()).optional(),

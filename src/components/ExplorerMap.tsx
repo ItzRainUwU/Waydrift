@@ -20,12 +20,16 @@ export default function ExplorerMap({
   area,
   places,
   selected,
+  hovered,
+  onHover,
   pinned,
   pick,
 }: {
   area: AreaCandidate;
   places: RawPlace[];
   selected?: RawPlace;
+  hovered?: RawPlace;
+  onHover?: (p?: RawPlace) => void;
   pinned: RawPlace[];
   pick: (p: RawPlace) => void;
 }) {
@@ -36,10 +40,15 @@ export default function ExplorerMap({
   const [reload, setReload] = useState(0);
   const markers = useRef<Marker[]>([]);
   const select = useRef(pick);
+  const hover = useRef(onHover);
 
   useEffect(() => {
     select.current = pick;
   }, [pick]);
+
+  useEffect(() => {
+    hover.current = onHover;
+  }, [onHover]);
 
   useEffect(() => {
     if (!expanded) return;
@@ -57,6 +66,9 @@ export default function ExplorerMap({
 
   useEffect(() => {
     if (!map) return;
+    // Keep normal page scrolling over the inline map, then allow direct gestures in fullscreen.
+    if (expanded) map.cooperativeGestures.disable();
+    else map.cooperativeGestures.enable();
     const raf = requestAnimationFrame(() => map.resize());
     const timer = setTimeout(() => map.resize(), 180);
     return () => {
@@ -129,6 +141,10 @@ export default function ExplorerMap({
           'url(/assets/icons/' + (icons[place.category] || 'pin-stop') + '.svg)';
         image.className = 'mask';
         btn.appendChild(image);
+        btn.onpointerenter = () => hover.current?.(place);
+        btn.onpointerleave = () => hover.current?.(undefined);
+        btn.onfocus = () => hover.current?.(place);
+        btn.onblur = () => hover.current?.(undefined);
         btn.onclick = () => {
           setExpanded(false);
           select.current(place);
@@ -158,11 +174,13 @@ export default function ExplorerMap({
       if (!map) return;
       const taken: { x: number; y: number }[] = [];
       const rank = (m: Marker) =>
-        m.getElement().dataset.place === selected?.id
-          ? 2
-          : pinned.some((p) => p.id === m.getElement().dataset.place)
-            ? 1
-            : 0;
+        m.getElement().dataset.place === hovered?.id
+          ? 3
+          : m.getElement().dataset.place === selected?.id
+            ? 2
+            : pinned.some((p) => p.id === m.getElement().dataset.place)
+              ? 1
+              : 0;
       for (const marker of [...markers.current].sort((a, b) => rank(b) - rank(a))) {
         const p = map.project(marker.getLngLat());
         const minGap = expanded ? 34 : 42;
@@ -178,17 +196,18 @@ export default function ExplorerMap({
       for (const marker of markers.current) {
         const el = marker.getElement();
         el.classList.toggle('picked', el.dataset.place === selected?.id);
+        el.classList.toggle('hovered', el.dataset.place === hovered?.id);
         el.classList.toggle('pinned', pinned.some((p) => p.id === el.dataset.place));
       }
       if (selected && !map.getBounds().contains([selected.lng, selected.lat])) {
-        map.panTo([selected.lng, selected.lat], { duration: 320 });
+        map.panTo([selected.lng, selected.lat], { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 320 });
       }
     });
     return () => {
       cancelAnimationFrame(frame);
       map.off('moveend', arrange);
     };
-  }, [map, places, pinned, selected, expanded]);
+  }, [map, places, pinned, selected, hovered, expanded]);
 
   return (
     <>
@@ -204,11 +223,11 @@ export default function ExplorerMap({
         {expanded && (
           <div className="mapExpandedBar">
             <span>
-              <b>{area.name}</b> · {places.length} pins · Scroll to zoom
+              <b>{area.name}</b> · {places.length} pins
             </span>
           </div>
         )}
-        {!failed && (
+        {(!failed || expanded) && (
           <button
             type="button"
             className="mapExpandBtn"

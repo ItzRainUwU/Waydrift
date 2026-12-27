@@ -299,6 +299,8 @@ export async function venuePhotos(
     }
     const file = fileName(p.imageUrl);
     if (file) images[p.id] = { url: p.imageUrl!, file };
+    const taggedFile = fileName(p.tags.image) || fileName(p.tags.wikimedia_commons);
+    if (taggedFile && valid(taggedFile)) files.set(p.id, taggedFile);
     const direct = (p.tags.wikimedia_commons || p.tags.image || '').match(/^File:([^|]+)$/i)?.[1];
     if (direct && valid(direct)) files.set(p.id, direct.replace(/_/g, ' '));
     if (!file && !direct && p.name.length >= 3 && !/[|#\[\]{}:]/.test(p.name)) {
@@ -352,6 +354,8 @@ export async function venuePhotos(
     if (!images[id] && !files.has(id)) files.set(id, file);
   }
 
+  if (Object.keys(images).length) update({ ...images });
+
   // Pipeline 3 & 4: Free Wikimedia Commons Geosearch (120m) + Commons Title Search
   // Run on up to 8 still-unmatched venues (especially impactful on the 3-6 stop itinerary!)
   const remaining = places
@@ -373,8 +377,6 @@ export async function venuePhotos(
       })
     );
   }
-
-  if (Object.keys(images).length) update({ ...images });
 
   for (const [id, photo] of Object.entries(images)) {
     if (!files.has(id)) files.set(id, photo.file);

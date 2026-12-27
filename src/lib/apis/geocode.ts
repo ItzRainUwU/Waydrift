@@ -384,3 +384,22 @@ export function candidateToGeoArea(
     source: candidate.source,
   };
 }
+
+// Resolve a neighborhood only after the traveler explicitly requests it.
+// Round before lookup, storage and planning to avoid keeping precise GPS coordinates.
+export async function nearbyArea(latitude:number,longitude:number):Promise<AreaCandidate>{
+  const lat=+latitude.toFixed(2), lng=+longitude.toFixed(2)
+  const response=await fetchJsonWithTimeout<NominatimItem>(
+    'https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&accept-language=en&lat='+lat+'&lon='+lng
+  )
+  const a=response.address
+  if(!a?.country_code)throw new Error('No neighborhood found. Search by city instead.')
+  const city=a.city||a.town||a.municipality||a.village||''
+  const name=a.neighbourhood||a.suburb||a.quarter||city||a.state
+  if(!name)throw new Error('No neighborhood found. Search by city instead.')
+  const countryCode=a.country_code.toUpperCase()
+  const currency=getCurrencyForCountry(countryCode)
+  return {id:makeCandidateId(lat,lng,name),name,city:city||name,lat,lng,region:a.state||a.region,
+    country:a.country||countryCode,countryCode,currencyCode:currency.code,currencySymbol:currency.symbol,
+    displayName:[...new Set([name,city,a.country].filter(Boolean))].join(', '),source:'nominatim'}
+}

@@ -48,7 +48,8 @@ export function Spirit({ mood, speaking }: { mood: SpiritMood; speaking: boolean
           x: number,
           y: number,
           shape: string | null,
-          smoothing: number
+          smoothing: number,
+          faceTime: number
         ) => void;
       };
 
@@ -68,8 +69,12 @@ export function Spirit({ mood, speaking }: { mood: SpiritMood; speaking: boolean
       let y = 0;
       let last = -100;
       let firstFrame = true;
+      let inView = false;
+      const observer = new IntersectionObserver(([entry]) => { inView = entry.isIntersecting; });
+      observer.observe(el);
 
       function track(e: PointerEvent) {
+        if (!inView || e.pointerType === 'touch') return;
         const rect = el!.getBoundingClientRect();
         if (rect.width === 0 || rect.height === 0) return;
         const cx = rect.left + rect.width * 0.5;
@@ -85,18 +90,21 @@ export function Spirit({ mood, speaking }: { mood: SpiritMood; speaking: boolean
         y = 0;
       }
       window.addEventListener('pointermove', track, { passive: true });
-      window.addEventListener('pointerleave', resetLook);
+      document.documentElement.addEventListener('pointerleave', resetLook);
+      window.addEventListener('blur', resetLook);
 
       renderer.setAnimationLoop((ms) => {
-        if (document.hidden || ms - last < 16) return;
+        if (!inView || document.hidden || ms - last < 16) return;
         last = ms;
 
         const state = el.dataset.pose || 'Idle';
         const isTalking = state === 'Speaking';
-        const timeSec = reduce.matches ? (isTalking ? ms / 1000 : ms / 2600) : ms / 1000;
+        const faceTime = ms / 1000;
+        const timeSec = reduce.matches ? 0 : faceTime;
         const shape = isTalking ? currentMouth() : null;
+        actor.scale.setScalar(!reduce.matches && state === 'Idle' ? 1 + .012 * Math.sin(timeSec * 2.32) : 1);
 
-        rig.pose(timeSec, state, x, y, shape, isTalking ? 0.36 : 0.24);
+        rig.pose(timeSec, state, x, y, shape, isTalking ? 0.36 : 0.24, faceTime);
         renderer.render(stage, camera);
 
         if (firstFrame) {
@@ -106,9 +114,11 @@ export function Spirit({ mood, speaking }: { mood: SpiritMood; speaking: boolean
       });
 
       cleanup = () => {
+        observer.disconnect();
         renderer.setAnimationLoop(null);
         window.removeEventListener('pointermove', track);
-        window.removeEventListener('pointerleave', resetLook);
+        document.documentElement.removeEventListener('pointerleave', resetLook);
+        window.removeEventListener('blur', resetLook);
         stage.traverse((obj) => {
           if (obj instanceof T.Mesh) {
             obj.geometry.dispose();
@@ -127,9 +137,9 @@ export function Spirit({ mood, speaking }: { mood: SpiritMood; speaking: boolean
   }, []);
 
   return (
-    <div id="mascot" aria-hidden>
+    <div className="mascot" aria-hidden>
       <canvas
-        className={ready ? 'ready' : ''}
+        className={(ready ? 'ready' : '') + (speaking ? ' bouncing' : '')}
         ref={canvas}
         data-pose={speaking ? 'Speaking' : poses[mood]}
       />
